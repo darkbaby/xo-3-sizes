@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="ผู้ช่วยเดินหมากเกม XO หมาก 3 ขนาด คำนวณทุกทางที่เป็นไปได้และบอกตาที่ดีที่สุดทุกตา">
+<style>
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif}
+[hidden]{display:none!important}
+</style>
+<title>XO สามขั้น ผู้ช่วยเดินหมาก</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Mitr:wght@500;600&display=swap">
+<style>
+/* Layout: one column tool — status card, board, piece tray, actions, move log */
+:root{
+  --bg:#eef1f4; --surface:#ffffff; --board:#dfe5ea; --cell:#f7f9fa; --line:#c5cfd8;
+  --fg:#18222c; --muted:#5b6b7a;
+  --friend:#d4533b; --friend-soft:#f6ddd6;
+  --us:#2563c9; --us-soft:#d9e5f8;
+  --good:#1d8a4e; --good-soft:#d8f0e2; --warn:#b7791f; --warn-soft:#f7ecd5; --bad:#c0392b; --bad-soft:#f6dcd9;
+  --display:"Mitr","IBM Plex Sans Thai",system-ui,sans-serif;
+  --body:"IBM Plex Sans Thai",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12171c; --surface:#1b2229; --board:#232c35; --cell:#2a343e; --line:#3a4651;
+  --fg:#e6ecf1; --muted:#97a6b4;
+  --friend:#f07a62; --friend-soft:#4a2a24; --us:#6b9cf0; --us-soft:#22324d;
+  --good:#4cc283; --good-soft:#1d3a2b; --warn:#e0ad55; --warn-soft:#3d3220; --bad:#ef6f62; --bad-soft:#47241f;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12171c; --surface:#1b2229; --board:#232c35; --cell:#2a343e; --line:#3a4651;
+  --fg:#e6ecf1; --muted:#97a6b4;
+  --friend:#f07a62; --friend-soft:#4a2a24; --us:#6b9cf0; --us-soft:#22324d;
+  --good:#4cc283; --good-soft:#1d3a2b; --warn:#e0ad55; --warn-soft:#3d3220; --bad:#ef6f62; --bad-soft:#47241f;
+  color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.55}
+.wrap{max-width:480px;margin:0 auto;padding-block:20px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:14px}
+h1{font-family:var(--display);font-weight:600;font-size:1.35rem;margin:0;text-wrap:balance}
+.sub{color:var(--muted);margin:2px 0 0;font-size:.9rem}
+.mode{display:flex;gap:6px;background:var(--board);padding:4px;border-radius:12px;margin-top:10px}
+.modebtn{flex:1;border:0;border-radius:9px;padding:9px 6px;font:inherit;font-weight:600;background:transparent;color:var(--muted);cursor:pointer}
+.modebtn[aria-pressed="true"]{background:var(--surface);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.modebtn:focus-visible{outline:3px solid var(--us);outline-offset:2px}
+.legend{display:flex;gap:14px;font-size:.88rem;color:var(--muted);flex-wrap:wrap;margin-top:8px}
+.dot{display:inline-block;width:.8em;height:.8em;border-radius:50%;vertical-align:-1px;margin-right:4px}
+.status{background:var(--surface);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;border:1px solid var(--line)}
+.turn{font-family:var(--display);font-weight:500;font-size:1.08rem}
+.chip{display:inline-block;font-size:.8rem;font-weight:600;padding:2px 10px;border-radius:99px;letter-spacing:.02em}
+.chip.win{background:var(--good-soft);color:var(--good)}
+.chip.draw{background:var(--warn-soft);color:var(--warn)}
+.chip.lose{background:var(--bad-soft);color:var(--bad)}
+.note{color:var(--muted);font-size:.9rem;margin:0}
+.rec{font-size:1.05rem}
+.rec b{color:var(--us)}
+.alts{font-size:.85rem;color:var(--muted)}
+.board{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:8px;background:var(--board);padding:8px;border-radius:16px;aspect-ratio:1;max-width:100%}
+.cell{position:relative;background:var(--cell);border:0;border-radius:10px;display:grid;place-items:center;cursor:pointer;padding:0;font:inherit;color:inherit}
+.cell:disabled{cursor:default}
+.cell:focus-visible{outline:3px solid var(--us);outline-offset:2px}
+.cell .num{position:absolute;top:5px;left:8px;font-size:.72rem;color:var(--muted)}
+.cell.legal{box-shadow:inset 0 0 0 2px var(--line)}
+.cell.rec{box-shadow:inset 0 0 0 3px var(--us)}
+.cell.last{box-shadow:inset 0 0 0 3px var(--friend)}
+.cell.winline{background:var(--good-soft)}
+.pc{border-radius:50%;display:grid;place-items:center;font-family:var(--display);font-weight:600;color:#fff;transition:transform .15s}
+.pc.s1{width:36%;height:36%;font-size:.85rem}.pc.s2{width:58%;height:58%;font-size:1.05rem}.pc.s3{width:82%;height:82%;font-size:1.3rem}
+.pc.p1{background:var(--friend)}.pc.p2{background:var(--us)}
+.pc.ghost{background:transparent;border:3px dashed var(--us);color:var(--us)}
+.tray{display:flex;gap:8px}
+.size{flex:1;border:2px solid var(--line);background:var(--surface);color:var(--fg);border-radius:12px;padding:8px 4px;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
+.size .lbl{font-family:var(--display);font-weight:600;font-size:1.05rem}
+.size .cnt{font-size:.8rem;color:var(--muted)}
+.size[aria-pressed="true"]{border-color:var(--cur)}
+.size[aria-pressed="true"] .lbl{color:var(--cur)}
+.size:disabled{opacity:.4;cursor:default}
+.size:focus-visible,.btn:focus-visible{outline:3px solid var(--us);outline-offset:2px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.btn{border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:600;cursor:pointer;background:var(--board);color:var(--fg)}
+.btn.primary{background:var(--us);color:#fff;flex:1}
+.btn:disabled{opacity:.45;cursor:default}
+.log{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 16px}
+.log h2{font-family:var(--display);font-weight:500;font-size:.95rem;margin:0 0 6px}
+.log ol{margin:0;padding-left:1.4em;font-size:.9rem;display:flex;flex-direction:column;gap:2px}
+.log .f{color:var(--friend);font-weight:600}.log .u{color:var(--us);font-weight:600}
+.log .tag{font-size:.78rem;margin-left:6px}
+.thinking{animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.4}}
+@media (prefers-reduced-motion:reduce){.thinking{animation:none}.pc{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>XO สามขั้น ผู้ช่วยเดินหมาก</h1>
+    <p class="sub">เลือกว่าใครเริ่มก่อน ใส่ตาที่เพื่อนลง แล้วลงตามที่แนะนำ หน้านี้คำนวณทุกทางที่เป็นไปได้ให้ทุกตา</p>
+    <div class="mode" role="group" aria-label="ใครเริ่มก่อน"><button type="button" class="modebtn" id="mode1" data-me="1">เราเริ่มก่อน</button><button type="button" class="modebtn" id="mode2" data-me="2">เพื่อนเริ่มก่อน</button></div>
+    <div class="legend"><span><span class="dot" style="background:var(--friend)"></span>เพื่อน</span><span><span class="dot" style="background:var(--us)"></span>เรา</span><span>S เล็ก 3 · M กลาง 3 · L ใหญ่ 2</span><span>ถ้าไม่มีใครลงต่อได้ ใครมีหมากที่มองเห็นบนกระดานมากกว่าชนะ</span></div>
+  </header>
+
+  <section class="status" aria-live="polite" id="status"></section>
+
+  <div class="board" id="board" role="grid" aria-label="กระดาน 3x3"></div>
+
+  <div class="tray" id="tray"></div>
+
+  <div class="actions">
+    <button class="btn primary" id="play" type="button">ลงตามที่แนะนำ</button>
+    <button class="btn" id="undo" type="button">ย้อน 1 ตา</button>
+    <button class="btn" id="reset" type="button">เริ่มใหม่</button>
+  </div>
+
+  <section class="log"><h2>ตาที่ลงไปแล้ว</h2><ol id="log"></ol></section>
+</div>
+
+<script type="text/plain" id="engine-src">
+const LINES=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+function owner(v){return v===0?0:(v<=3?1:2)}
+function size(v){return v===0?0:(v<=3?v:v-3)}
+function win(b,p){for(const L of LINES){if(owner(b[L[0]])===p&&owner(b[L[1]])===p&&owner(b[L[2]])===p)return true}return false}
+function moves(b,h,p){const off=p===1?0:3,res=[];for(let s=1;s<=3;s++){if(!h[off+s-1])continue;for(let c=0;c<9;c++){const t=b[c];if(t===0||(owner(t)!==p&&size(t)<s))res.push([s,c])}}return res}
+function apply(b,h,p,m){const s=m[0],c=m[1];const nb=b.slice(),nh=h.slice();nb[c]=p===1?s:s+3;nh[(p===1?0:3)+s-1]--;return[nb,nh]}
+function key(b,h,p){let k=0;for(let i=0;i<9;i++)k=k*7+b[i];for(let i=0;i<6;i++)k=k*4+h[i];return k*2+(p-1)}
+let memo=new Map();
+function solve(b,h,p){
+  const k=key(b,h,p);const m=memo.get(k);if(m!==undefined)return m;
+  const q=3-p;const ms=moves(b,h,p);let best;
+  if(!ms.length){if(moves(b,h,q).length)best=-solve(b,h,q);else{let a=0,c=0;for(const v of b){if(owner(v)===p)a++;else if(v)c++}best=a>c?50:a<c?-50:0}}
+  else{best=-1000;
+    for(const mv of ms){const r=apply(b,h,p,mv);if(win(r[0],p)){best=99;break}}
+    if(best!==99){for(const mv of ms){const r=apply(b,h,p,mv);let v=-solve(r[0],r[1],q);if(v>0)v--;else if(v<0)v++;if(v>best)best=v}}
+  }
+  memo.set(k,best);return best;
+}
+function analyse(b,h,p){
+  if(memo.size>5e6)memo=new Map();
+  const q=3-p;const out=[];
+  for(const mv of moves(b,h,p)){
+    const r=apply(b,h,p,mv);const nb=r[0],nh=r[1];
+    if(win(nb,p)){out.push({mv,val:99,bad:0,total:0});continue}
+    const v=-solve(nb,nh,q);
+    const rs=moves(nb,nh,q);let bad=0;
+    for(const x of rs){const r2=apply(nb,nh,q,x);if(win(r2[0],q)||solve(r2[0],r2[1],p)<0)bad++}
+    out.push({mv,val:v,bad,total:rs.length});
+  }
+  const sg=x=>Math.sign(x.val);
+  out.sort((a,b)=>(sg(b)-sg(a))||(a.val>0?b.val-a.val:0)||((a.bad/Math.max(a.total,1))-(b.bad/Math.max(b.total,1)))||(b.val-a.val));
+  return out;
+}
+onmessage=e=>{const {id,b,h,p}=e.data;postMessage({id,res:analyse(b,h,p)})};
+</script>
+
+<script>
+const SZ=['','S','M','L'], SZTH=['','เล็ก','กลาง','ใหญ่'];
+const LINES=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const owner=v=>v===0?0:(v<=3?1:2), size=v=>v===0?0:(v<=3?v:v-3);
+function win(b,p){for(const L of LINES)if(L.every(i=>owner(b[i])===p))return L;return null}
+function moves(b,h,p,ply){const off=p===1?0:3,res=[];for(let s=1;s<=3;s++){if(!h[off+s-1])continue;for(let c=0;c<9;c++){if(ply===0&&s===3&&c===4)continue;const t=b[c];if(t===0||(owner(t)!==p&&size(t)<s))res.push([s,c])}}return res}
+
+let worker=null;
+try{worker=new Worker(URL.createObjectURL(new Blob([document.getElementById('engine-src').textContent],{type:'text/javascript'})))}catch(e){}
+let reqId=0, analysis=null, analysing=false, prevVerdict=null;
+
+let hist=[]; // {p,s,c}
+let me=2; try{const v=localStorage.getItem('xo3-me');if(v==='1'||v==='2')me=+v}catch(e){}
+let sel=0;
+
+function countEnd(b){const n1=b.filter(v=>owner(v)===1).length,n2=b.filter(v=>owner(v)===2).length;return {winner:n1>n2?1:n2>n1?2:0,count:[n1,n2]}}
+function state(){
+  let b=Array(9).fill(0),h=[3,3,2,3,3,2],p=1,over=null;
+  for(const m of hist){b[m.c]=m.p===1?m.s:m.s+3;h[(m.p===1?0:3)+m.s-1]--;
+    const L=win(b,m.p);if(L){over={winner:m.p,line:L};break}
+    p=3-m.p;
+    if(!moves(b,h,p,1).length){ if(!moves(b,h,3-p,1).length){over=countEnd(b);break} p=3-p; }
+  }
+  if(!over&&!moves(b,h,p,hist.length).length)over=countEnd(b);
+  return {b,h,p,over,ply:hist.length};
+}
+
+const cellName=c=>'ช่อง '+(c+1);
+const mvText=(s,c)=>`${SZ[s]} (${SZTH[s]}) ที่${cellName(c)}`;
+
+// Opening reply for our first move (precomputed by full search)
+function openingReply(s,c){
+  const corners=[0,2,6,8];
+  if(c===4)return {mv:[3,4],val:1,why:'เพื่อนเปิดผิด ทับช่องกลางด้วย L แล้วเราบังคับชนะได้'};
+  if(s===1)return {mv:[2,c],val:1,why:'เพื่อนเปิดด้วยตัวเล็ก ทับด้วย M แล้วเราบังคับชนะได้'};
+  if(s===2&&!corners.includes(c))return {mv:[2,8-c],val:-1,why:'เพื่อนเปิดถูก ถ้าเพื่อนเล่นถูกทุกตาเราจะแพ้ M ที่ขอบตรงข้ามเหลือตาที่เพื่อนชนะได้น้อยที่สุด (4 จาก 22 ตา)'};
+  if(s===2)return {mv:[3,c],val:-1,why:'เพื่อนเปิดถูก ถ้าเพื่อนเล่นถูกทุกตาเราจะแพ้ การทับด้วย L เหลือตาที่เพื่อนเล่นถูกได้น้อยที่สุด'};
+  if(corners.includes(c))return {mv:[2,8-c],val:1,why:'เพื่อนเปิดด้วย L ที่มุม ลง M ที่มุมตรงข้ามแล้วเราบังคับชนะได้'};
+  const far={1:6,7:0,3:2,5:0}[c];
+  return {mv:[2,far],val:1,why:'เพื่อนเปิดด้วย L ที่ขอบ ลง M ที่มุมฝั่งไกลแล้วเราบังคับชนะได้'};
+}
+
+function requestAnalysis(st){
+  analysis=null;
+  if(st.over||st.p!==me)return;
+  if(me===1&&st.ply===0){const o={mv:[2,0],val:1,why:'ตาแรกลง M ที่มุม (ลง L ที่ช่องกลางไม่ได้ตามกติกา) แล้วเราบังคับชนะได้ไม่ว่าเพื่อนจะตอบอะไร'};analysis={opening:o,list:[{mv:o.mv,val:90}]};return}
+  if(me===2&&st.ply===1){const m=hist[0];const o=openingReply(m.s,m.c);analysis={opening:o,list:[{mv:o.mv,val:o.val>0?90:-90}]};return}
+  if(!worker){analysis={error:true};return}
+  analysing=true;const id=++reqId;
+  worker.onmessage=e=>{if(e.data.id!==reqId)return;analysing=false;analysis={list:e.data.res};render()};
+  worker.postMessage({id,b:st.b,h:st.h,p:me});
+}
+
+function verdictChip(v){
+  if(v>0)return '<span class="chip win">เราชนะแน่นอน ถ้าลงตามนี้</span>';
+  if(v===0)return '<span class="chip draw">เสมอได้แน่นอน</span>';
+  return '<span class="chip lose">เสียเปรียบ</span>';
+}
+
+function render(){
+  const st=state();
+  const status=document.getElementById('status');
+  const rec=(!st.over&&st.p===me&&analysis&&analysis.list&&analysis.list.length)?analysis.list[0]:null;
+  document.querySelectorAll('.modebtn').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.me===me)));
+  // status
+  let html='';
+  if(st.over){
+    html=st.over.winner===me?'<div class="turn" style="color:var(--good)">เราชนะ 🎉</div>':st.over.winner===3-me?'<div class="turn" style="color:var(--bad)">เพื่อนชนะ</div>':'<div class="turn">เสมอ</div>';
+    if(st.over.count)html+=`<p class="note">ไม่มีใครลงต่อได้ นับหมากที่มองเห็น: เรา ${st.over.count[me-1]} ตัว · เพื่อน ${st.over.count[2-me]} ตัว</p>`;
+    html+='<p class="note">กด "ย้อน 1 ตา" ถ้ากรอกผิด หรือ "เริ่มใหม่" เพื่อเล่นอีกเกม</p>';
+  } else if(st.p!==me){
+    html=`<div class="turn">ตาเพื่อน: ${st.ply===0?'เพื่อนลงตาแรก':'เพื่อนลงอะไร?'}</div><p class="note">เลือกขนาดหมากของเพื่อนด้านล่าง แล้วแตะช่องที่เพื่อนลง${st.ply===0?' (ตาแรกเพื่อนลง L ที่ช่องกลางไม่ได้)':''}</p>`;
+    if(prevVerdict!==null&&st.ply>0)html+=`<p class="note">ตอนนี้: ${verdictChip(prevVerdict)}</p>`;
+  } else {
+    html='<div class="turn">ตาเรา</div>';
+    if(analysis&&analysis.opening){
+      const o=analysis.opening;
+      html+=`<div>${verdictChip(o.val)}</div><div class="rec">แนะนำ: <b>${mvText(o.mv[0],o.mv[1])}</b></div><p class="note">${o.why}</p>`;
+    } else if(rec){
+      const best=rec.val;
+      let mistake='';
+      if(prevVerdict!==null&&prevVerdict<=0&&best>0)mistake='<p class="note" style="color:var(--good)">เพื่อนเพิ่งพลาด! ตอนนี้เราชนะได้แน่นอนแล้ว</p>';
+      if(prevVerdict!==null&&prevVerdict<0&&best===0)mistake='<p class="note" style="color:var(--warn)">เพื่อนเพิ่งพลาด ตอนนี้เราเสมอได้แน่นอนแล้ว</p>';
+      html+=mistake+`<div>${verdictChip(best)}</div><div class="rec">แนะนำ: <b>${mvText(rec.mv[0],rec.mv[1])}</b>${rec.val===99?' ชนะตานี้เลย':''}</div>`;
+      if(best<0)html+=`<p class="note">ถ้าเพื่อนเล่นถูกทุกตาเราจะแพ้ ตานี้ทำให้เพื่อนพลาดง่ายที่สุด: ตาต่อไปเพื่อนเหลือตาที่ชนะได้แค่ ${rec.bad} จาก ${rec.total} ตา</p>`;
+      else if(best>60&&best<99)html+=`<p class="note">ลงตามที่แนะนำทุกตา เราจะชนะภายใน ${Math.ceil((99-best)/2)+1} ตาของเรา ไม่ว่าเพื่อนจะลงอะไร</p>`;
+      else if(best>0&&best<=60)html+=`<p class="note">ลงตามที่แนะนำทุกตา เกมจะจบตอนไม่มีใครลงต่อได้ และเรามีหมากที่มองเห็นมากกว่า</p>`;
+      const sameVal=analysis.list.filter(a=>Math.sign(a.val)===Math.sign(best)&&(best<0?a.bad===rec.bad:a.val===best)).slice(1,4);
+      if(sameVal.length)html+=`<p class="alts">ลงแบบนี้ก็ได้ผลเท่ากัน: ${sameVal.map(a=>SZ[a.mv[0]]+' ช่อง '+(a.mv[1]+1)).join(', ')}</p>`;
+    } else if(analysis&&analysis.error){
+      html+='<p class="note">เบราว์เซอร์นี้คำนวณไม่ได้</p>';
+    } else {
+      html+='<p class="note thinking">กำลังคำนวณ…</p>';
+    }
+    html+='<p class="note">กด "ลงตามที่แนะนำ" หรือเลือกขนาดแล้วแตะช่องเอง ถ้าเราลงต่างจากที่แนะนำ</p>';
+  }
+  status.innerHTML=html;
+
+  // tray
+  const cur=st.over?0:st.p;
+  const tray=document.getElementById('tray');
+  tray.style.setProperty('--cur',cur===me?'var(--us)':'var(--friend)');
+  const off=cur===1?0:3;
+  const legalAll=cur?moves(st.b,st.h,cur,st.ply):[];
+  if(sel&&!legalAll.some(m=>m[0]===sel))sel=0;
+  tray.innerHTML=[1,2,3].map(s=>{
+    const n=cur?st.h[off+s-1]:0;const any=legalAll.some(m=>m[0]===s);
+    return `<button class="size" type="button" id="size${s}" data-s="${s}" aria-pressed="${sel===s}" ${(!cur||!any)?'disabled':''}><span class="lbl">${SZ[s]}</span><span class="cnt">${SZTH[s]} · เหลือ ${n}</span></button>`;
+  }).join('');
+  tray.setAttribute('aria-label',cur===me?'หมากของเรา':'หมากของเพื่อน');
+
+  // board
+  const legalCells=new Set(legalAll.filter(m=>m[0]===sel).map(m=>m[1]));
+  const last=hist.length?hist[hist.length-1]:null;
+  const board=document.getElementById('board');
+  board.innerHTML=st.b.map((v,i)=>{
+    const cls=['cell'];
+    if(sel&&legalCells.has(i))cls.push('legal');
+    if(rec&&!sel&&rec.mv[1]===i)cls.push('rec');
+    else if(last&&last.c===i&&!st.over)cls.push('last');
+    if(st.over&&st.over.line&&st.over.line.includes(i))cls.push('winline');
+    let inner=`<span class="num">${i+1}</span>`;
+    if(rec&&!sel&&rec.mv[1]===i&&v===0)inner+=`<span class="pc ghost s${rec.mv[0]}">${SZ[rec.mv[0]]}</span>`;
+    else if(v)inner+=`<span class="pc ${owner(v)===me?'p2':'p1'} s${size(v)}">${SZ[size(v)]}</span>`;
+    if(rec&&!sel&&rec.mv[1]===i&&v!==0)inner=`<span class="num">${i+1}</span><span class="pc ${owner(v)===me?'p2':'p1'} s${size(v)}" style="outline:3px dashed var(--us);outline-offset:4px">${SZ[size(v)]}</span>`;
+    const lbl=`${cellName(i)}${v?(owner(v)===me?' หมากเรา ':' หมากเพื่อน ')+SZ[size(v)]:' ว่าง'}`;
+    return `<button class="${cls.join(' ')}" type="button" id="cell${i}" data-c="${i}" aria-label="${lbl}" ${(!sel||!legalCells.has(i))?'disabled':''}>${inner}</button>`;
+  }).join('');
+
+  document.getElementById('play').disabled=!rec;
+  document.getElementById('undo').disabled=!hist.length;
+
+  // log
+  document.getElementById('log').innerHTML=hist.map(m=>`<li><span class="${m.p===me?'u':'f'}">${m.p===me?'เรา':'เพื่อน'}</span> ${mvText(m.s,m.c)}${m.tag?`<span class="tag">${m.tag}</span>`:''}</li>`).join('')||'<li style="list-style:none;margin-left:-1.4em;color:var(--muted)">ยังไม่มีตาที่ลงไป</li>';
+}
+
+function place(s,c){
+  const st=state();if(st.over)return;
+  if(st.p===me&&analysis&&analysis.list&&analysis.list.length){prevVerdict=Math.sign(analysis.list[0].val)>0?1:(analysis.list[0].val===0?0:-1);
+    const chosen=analysis.list.find(a=>a.mv[0]===s&&a.mv[1]===c);if(chosen&&!analysis.opening)prevVerdict=chosen.val>0?1:chosen.val===0?0:-1;}
+  hist.push({p:st.p,s,c});sel=0;
+  const ns=state();requestAnalysis(ns);render();
+}
+
+document.getElementById('tray').addEventListener('click',e=>{const b=e.target.closest('.size');if(!b||b.disabled)return;const s=+b.dataset.s;sel=sel===s?0:s;render()});
+document.getElementById('board').addEventListener('click',e=>{const b=e.target.closest('.cell');if(!b||b.disabled)return;place(sel,+b.dataset.c)});
+document.getElementById('play').addEventListener('click',()=>{const st=state();const rec=analysis&&analysis.list&&analysis.list[0];if(rec&&st.p===me)place(rec.mv[0],rec.mv[1])});
+document.getElementById('undo').addEventListener('click',()=>{if(!hist.length)return;hist.pop();
+  // drop back to a state where it is someone's turn; recompute verdict from scratch
+  prevVerdict=null;sel=0;requestAnalysis(state());render()});
+document.querySelectorAll('.modebtn').forEach(b=>b.addEventListener('click',()=>{const v=+b.dataset.me;if(v===me)return;me=v;try{localStorage.setItem('xo3-me',String(v))}catch(e){}hist=[];sel=0;prevVerdict=null;analysis=null;requestAnalysis(state());render()}));
+document.getElementById('reset').addEventListener('click',()=>{hist=[];sel=0;prevVerdict=null;analysis=null;requestAnalysis(state());render()});
+requestAnalysis(state());render();
+</script>
+</body>
+</html>
